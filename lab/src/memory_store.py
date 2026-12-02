@@ -41,11 +41,20 @@ def read_profile_facts(markdown: str) -> dict[str, str]:
 _SUBJECT = r"(?:mình|tôi|tớ|em)"
 _CURRENT = r"(?:(?:hiện(?: tại)?|bây giờ|giờ|đang|vẫn|mới) )*"
 _CLAUSE = r"(?:^|(?<=[,:;])|\bvà )\s*"
+_RESIDENCE_VERB = r"(?:sinh sống|sống|định cư) (?:ở|tại)"
+_LOCATION_CORRECTION = re.compile(
+    rf"\b{_SUBJECT} không còn (?:{_RESIDENCE_VERB}|ở) [^,;.!?]+?"
+    rf"(?: nữa)?(?:\s*,\s*(?:mà )?| mà ){_CURRENT}(?:{_SUBJECT} )?{_CURRENT}"
+    rf"chuyển (?:sang|đến|tới) (?!làm\b|học\b|dùng\b)(?:{_RESIDENCE_VERB} )?",
+    re.IGNORECASE,
+)
 _PATTERN_SOURCES = {
     "name": rf"\b(?:{_SUBJECT} tên(?: là)?|tên (?:của )?{_SUBJECT} là) ",
     "location": (
-        rf"\b{_SUBJECT} {_CURRENT}(?:(?:chuyển (?:sang|đến|tới) )?(?:sinh sống|sống|định cư) (?:ở|tại)"
-        rf"|chuyển đến|chuyển tới|ở) "
+        rf"{_LOCATION_CORRECTION.pattern}"
+        rf"|\b{_SUBJECT} {_CURRENT}(?:(?:chuyển (?:sang|đến|tới) )?{_RESIDENCE_VERB}"
+        rf"|chuyển đến|chuyển tới) "
+        rf"|\b(?P<bare_stay>{_SUBJECT} {_CURRENT}ở) "
         rf"|\b{_SUBJECT} (?:(?:đã|vừa|mới) )?chuyển từ [^,;.!?]+? (?:sang|đến|tới) "
         rf"|{_CLAUSE}(?:(?:hiện(?: tại)?|giờ|bây giờ) )+(?:(?:sống )?ở|chuyển (?:đến|tới)) "
         r"|\b(?:nữa mà|mà giờ) chuyển (?:sang sống ở|đến|tới) "
@@ -95,10 +104,13 @@ _JOKE_SUFFIX = re.compile(
     re.IGNORECASE,
 )
 _VISIT = re.compile(
-    r"\b(?:đi công tác|để (?:đi )?(?:họp|gặp (?:khách|đối tác)|"
+    r"\b(?:đi công tác|ghé thăm|để (?:đi )?(?:họp|thăm|du lịch|gặp (?:khách|đối tác)|"
     r"(?:dự|tham dự|tham gia) (?:hội thảo|hội nghị|sự kiện)))\b",
     re.IGNORECASE,
 )
+_SHORT_STAY = r"(?:hôm nay|hôm qua|sáng nay|chiều nay|tối nay|cuối tuần này)"
+_SHORT_STAY_PREFIX = re.compile(rf"(?:^|[,;])\s*{_SHORT_STAY}\s*$", re.IGNORECASE)
+_SHORT_STAY_SUFFIX = re.compile(rf"\b{_SHORT_STAY}[.!…]*$", re.IGNORECASE)
 _RESIDENCE = re.compile(r"^(?:(?:sinh )?sống|định cư|chuyển (?:đến|tới))\b", re.IGNORECASE)
 _RELATIVE_FEEDBACK = re.compile(r"^còn .+ hơn$", re.IGNORECASE)
 _BRIEF_BULLETS = re.compile(r"\bbullet ngắn\b(?! gọn)", re.IGNORECASE)
@@ -192,15 +204,26 @@ def extract_profile_updates(message: str) -> dict[str, str]:
     for sentence in split_sentences(message):
         if _QUESTION.search(sentence):
             continue
+        location_correction = _LOCATION_CORRECTION.search(sentence)
         for field_name, pattern in _PATTERNS.items():
             for match in pattern.finditer(sentence):
-                if _UNCERTAIN_PREFIX.search(sentence[:match.start()]):
+                prefix = sentence[:match.start()]
+                if _UNCERTAIN_PREFIX.search(prefix):
                     continue
                 remainder = sentence[match.end():]
-                if field_name == "profession" and _RESIDENCE.match(remainder):
-                    continue
-                if field_name == "location" and _VISIT.search(remainder.split(",", 1)[0]):
-                    continue
+                if field_name == "profession":
+                    if _RESIDENCE.match(remainder) or (
+                        location_correction
+                        and location_correction.start() <= match.start() < location_correction.end()
+                    ):
+                        continue
+                if field_name == "location":
+                    location_clause = remainder.split(",", 1)[0]
+                    if _VISIT.search(location_clause) or (
+                        match.lastgroup == "bare_stay"
+                        and (_SHORT_STAY_PREFIX.search(prefix) or _SHORT_STAY_SUFFIX.search(location_clause))
+                    ):
+                        continue
                 value = _VALUE_END.split(remainder, maxsplit=1)[0]
                 if field_name not in {"interests", "response_style"}:
                     value = value.split(",", 1)[0]

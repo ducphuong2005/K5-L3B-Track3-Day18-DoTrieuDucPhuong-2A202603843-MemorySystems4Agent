@@ -1,3 +1,10 @@
 {
+  "include": [
+    "lab/src/agent_advanced.py",
+    "lab/src/agent_baseline.py",
+    "lab/src/benchmark.py",
+    "lab/src/memory_store.py",
+    "lab/tests/student"
+  ],
   "extraPaths": ["lab/src"]
 }

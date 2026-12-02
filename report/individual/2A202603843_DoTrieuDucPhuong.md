@@ -4,7 +4,7 @@
 
 - Đỗ Triệu Đức Phương · MSSV 2A202603843.
 - Chạy trên macOS 15.5 với Python 3.13.5. [Repo cá nhân](https://github.com/ducphuong2005/K5-L3B-Track3-Day18-DoTrieuDucPhuong-2A202603843-MemorySystems4Agent).
-- Bản chạy dùng commit nền `429a431fa4ca6c52bb5d4d8013955c39b8ff54c9` cùng các sửa đổi trong bản làm việc kèm báo cáo này.
+- Log đi kèm được tạo từ bản làm việc dựa trên commit `85bfdf1e93ce27aa4c7270ba762430b0c56ee7fa` và bản sửa nhận diện nơi ở trong `memory_store.py`.
 
 ```bash
 python -m venv .venv
@@ -49,9 +49,9 @@ Advanced đọc lại `User.md` sau khi tạo agent mới. Trong Standard, việ
 
 Bộ trích xuất phụ thuộc vào mẫu câu. Một câu mơ hồ có thể bị bỏ qua hoặc bị hiểu sai. Summary giữ dữ kiện và vài đoạn ngắn nên có thể mất chi tiết. Điểm khớp chuỗi có thể vẫn cao khi câu trả lời chứa cả dữ kiện đúng và cũ. Số token là ước lượng offline và điểm quality chỉ đo độ khớp chuỗi.
 
-Bốn test cá nhân kiểm tra thao tác đọc/ghi/sửa hồ sơ, nén lặp và giữ tin nhắn gần nhất, nhớ lại sau khi tạo agent mới, và lượng prompt ở thread dài. Một ca ngoài dataset chuyển nơi ở từ Quy Nhơn sang Hà Giang và đổi nghề từ giáo viên sang lập trình viên. Test xác nhận hai dữ kiện mới vẫn được nhớ sau khi tạo lại Advanced.
+Bốn test cá nhân kiểm tra thao tác đọc/ghi/sửa hồ sơ, nén lặp và giữ tin nhắn gần nhất, nhớ lại sau khi tạo agent mới, và lượng prompt ở thread dài. Một ca ngoài dataset thử nhiều cách nói về chuyển nhà và đổi nghề. Sau khi tạo lại Advanced, câu trả lời vẫn dùng nơi ở và nghề được cập nhật gần nhất.
 
-Trước khi sửa, bộ trích xuất từng lưu câu hỏi thiếu dấu hỏi, nơi dự hội thảo và câu đùa vào hồ sơ. Test kiểm tra nội dung `User.md` sau từng câu để xác nhận các giá trị đã đính chính được giữ nguyên. Test cũng dùng cùng một ID thread cho hai người dùng để kiểm tra tách lịch sử. Toàn bộ 51 test đều qua, gồm 27 test autograder, 4 test cá nhân và 20 kiểm tra hạ tầng. [Log core](../../lab/results/pytest-core.txt) · [Log test cá nhân](../../lab/results/pytest-student.txt) · [Mã test](../../lab/tests/student/test_agents.py).
+Trước khi sửa, câu nói đang ở Huế để thăm gia đình có thể ghi đè nơi ở. Dạng đính chính “không còn sống ở … mà chuyển sang …” cũng từng bị bỏ sót. Test kiểm tra trực tiếp nội dung `User.md` sau khi đính chính và sau từng câu nhiễu. Test còn dùng cùng ID thread cho hai người dùng để kiểm tra tách lịch sử. Toàn bộ 51 test đều qua, gồm 27 test autograder, 4 test cá nhân và 20 kiểm tra hạ tầng. [Log core](../../lab/results/pytest-core.txt) · [Log test cá nhân](../../lab/results/pytest-student.txt) · [Mã test](../../lab/tests/student/test_agents.py).
 
 ## Bonus và tự đánh giá
 

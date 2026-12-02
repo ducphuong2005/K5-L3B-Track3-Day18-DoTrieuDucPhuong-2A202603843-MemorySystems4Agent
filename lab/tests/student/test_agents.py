@@ -77,16 +77,24 @@ def test_cross_session_recall(tmp_path: Path) -> None:
     assert "Gia Hân" in baseline.reply("learner", "intro", question)["response"]
     assert "Gia Hân" not in baseline.reply("learner", "new", question)["response"]
 
-    advanced.reply("learner", "move", "Mình đã chuyển từ Quy Nhơn sang Hà Giang.")
+    advanced.reply("learner", "move", "Mình đã chuyển từ Quy Nhơn sang Hải Phòng.")
+    assert read_profile_facts(advanced.profile_store.read_text("learner"))["location"] == "Hải Phòng"
+    advanced.reply("learner", "move", "Tôi không còn sống ở Hải Phòng mà chuyển sang Hà Giang.")
+    assert read_profile_facts(advanced.profile_store.read_text("learner"))["location"] == "Hà Giang"
+    advanced.reply("learner", "move", "Tôi không còn sống ở Hà Giang nữa, giờ tôi chuyển sang Hà Tĩnh.")
+    assert read_profile_facts(advanced.profile_store.read_text("learner"))["profession"] == "giáo viên"
     advanced.reply("learner", "move", "Tôi không còn làm giáo viên nữa mà chuyển sang làm lập trình viên.")
     corrected_profile = advanced.profile_store.read_text("learner")
     assert read_profile_facts(corrected_profile) == {
         "name": "Gia Hân",
-        "location": "Hà Giang",
+        "location": "Hà Tĩnh",
         "profession": "lập trình viên",
     }
     for noise in (
         "Mình sống ở Huế à",
+        "Hôm nay mình ở Huế để thăm gia đình.",
+        "Hôm nay mình ở Huế.",
+        "Mình ở Huế hôm nay.",
         "Tuần này mình đang ở Ninh Bình để dự hội thảo.",
         "Mình làm kế toán, mình chỉ đùa thôi.",
     ):
@@ -95,9 +103,9 @@ def test_cross_session_recall(tmp_path: Path) -> None:
 
     restarted = AdvancedAgent(config, force_offline=True)
     answer = restarted.reply("learner", "new", question)["response"]
-    for expected in ("Gia Hân", "Hà Giang", "lập trình viên"):
+    for expected in ("Gia Hân", "Hà Tĩnh", "lập trình viên"):
         assert expected in answer
-    for stale in ("Quy Nhơn", "giáo viên", "Huế", "Ninh Bình", "kế toán"):
+    for stale in ("Quy Nhơn", "Hải Phòng", "Hà Giang", "giáo viên", "Huế", "Ninh Bình", "kế toán"):
         assert stale not in answer
     assert "Gia Hân" not in restarted.reply("visitor", "new", question)["response"]
     assert restarted.memory_file_size("visitor") == 0
