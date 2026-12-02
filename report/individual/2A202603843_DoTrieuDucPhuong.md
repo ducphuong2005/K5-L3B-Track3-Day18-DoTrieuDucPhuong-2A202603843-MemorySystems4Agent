@@ -4,7 +4,7 @@
 
 - Đỗ Triệu Đức Phương · MSSV 2A202603843.
 - Chạy trên macOS 15.5 với Python 3.13.5. [Repo cá nhân](https://github.com/ducphuong2005/K5-L3B-Track3-Day18-DoTrieuDucPhuong-2A202603843-MemorySystems4Agent).
-- Mã agent và benchmark đã chạy ở commit `50f176280a77b3dcaea24f3feb9c2823033217c0`. Bốn test CP5 được chạy từ bản làm việc kèm báo cáo này.
+- Bản chạy dùng commit nền `429a431fa4ca6c52bb5d4d8013955c39b8ff54c9` cùng các sửa đổi trong bản làm việc kèm báo cáo này.
 
 ```bash
 python -m venv .venv
@@ -17,7 +17,7 @@ python lab/src/benchmark.py
 
 ## Thiết kế CP1–CP3
 
-- **Lịch sử ngắn hạn.** Baseline giữ tin nhắn trong RAM theo thread. Advanced tách lịch sử theo cả ID người dùng và ID thread. [BaselineAgent](../../lab/src/agent_baseline.py) · [AdvancedAgent](../../lab/src/agent_advanced.py).
+- **Lịch sử ngắn hạn.** Baseline và Advanced giữ lịch sử trong RAM theo cặp ID người dùng và ID thread. Hai người dùng có thể dùng cùng tên thread với hai lịch sử riêng. [BaselineAgent](../../lab/src/agent_baseline.py) · [AdvancedAgent](../../lab/src/agent_advanced.py).
 - **Hồ sơ bền vững.** Advanced lưu từng dữ kiện dưới dạng một dòng Markdown trong `User.md`. ID được băm để làm tên thư mục và đường dẫn được kiểm tra trước khi truy cập. Khi có lời đính chính, giá trị mới thay dòng cũ. Bộ trích xuất bỏ qua những mẫu câu hỏi, câu đùa và nơi chỉ đến họp. [UserProfileStore và extract_profile_updates](../../lab/src/memory_store.py).
 - **Compact memory.** Khi context vượt ngưỡng, `CompactMemoryManager` giữ nguyên phần tin nhắn gần nhất và nén phần cũ. Summary kế thừa dữ kiện từ lần nén trước. Cả hai agent ước lượng token bằng số ký tự sau khi chuẩn hóa, chia cho 4 và làm tròn lên. [CompactMemoryManager và estimate_tokens](../../lab/src/memory_store.py).
 
@@ -49,13 +49,13 @@ Advanced đọc lại `User.md` sau khi tạo agent mới. Trong Standard, việ
 
 Bộ trích xuất phụ thuộc vào mẫu câu. Một câu mơ hồ có thể bị bỏ qua hoặc bị hiểu sai. Summary giữ dữ kiện và vài đoạn ngắn nên có thể mất chi tiết. Điểm khớp chuỗi có thể vẫn cao khi câu trả lời chứa cả dữ kiện đúng và cũ. Số token là ước lượng offline và điểm quality chỉ đo độ khớp chuỗi.
 
-Bốn test cá nhân kiểm tra thao tác đọc/ghi/sửa hồ sơ, nén lặp và giữ tin nhắn gần nhất, nhớ lại sau khi tạo agent mới, và lượng prompt ở thread dài. Một ca ngoài dataset dùng việc chuyển từ Quy Nhơn sang Hà Giang, rồi nhắc Ninh Bình là nơi đi họp. Test xác nhận agent trả lời Hà Giang và hồ sơ không bị lẫn sang người dùng khác.
+Bốn test cá nhân kiểm tra thao tác đọc/ghi/sửa hồ sơ, nén lặp và giữ tin nhắn gần nhất, nhớ lại sau khi tạo agent mới, và lượng prompt ở thread dài. Một ca ngoài dataset chuyển nơi ở từ Quy Nhơn sang Hà Giang và đổi nghề từ giáo viên sang lập trình viên. Test xác nhận hai dữ kiện mới vẫn được nhớ sau khi tạo lại Advanced.
 
-Trong lúc triển khai, mẫu trích xuất từng lưu nơi đi họp thành nơi ở. Sau khi thêm điều kiện lọc ngữ cảnh đi họp, ca kiểm tra ở trên đã qua. Toàn bộ 51 test đều qua, gồm 27 test autograder, 4 test cá nhân và 20 smoke test. [Log core](../../lab/results/pytest-core.txt) · [Log test cá nhân](../../lab/results/pytest-student.txt) · [Mã test](../../lab/tests/student/test_agents.py).
+Trước khi sửa, bộ trích xuất từng lưu câu hỏi thiếu dấu hỏi, nơi dự hội thảo và câu đùa vào hồ sơ. Test kiểm tra nội dung `User.md` sau từng câu để xác nhận các giá trị đã đính chính được giữ nguyên. Test cũng dùng cùng một ID thread cho hai người dùng để kiểm tra tách lịch sử. Toàn bộ 51 test đều qua, gồm 27 test autograder, 4 test cá nhân và 20 kiểm tra hạ tầng. [Log core](../../lab/results/pytest-core.txt) · [Log test cá nhân](../../lab/results/pytest-student.txt) · [Mã test](../../lab/tests/student/test_agents.py).
 
 ## Bonus và tự đánh giá
 
-Tự đánh giá phần bắt buộc theo rubric là **100/100**. C1 đến C10 lần lượt là 5, 10, 15, 10, 15, 10, 10, 10, 5 và 10 điểm. Bonus **0/10**. B1, B2 và B3 đều chưa thực hiện.
+Tự đánh giá phần bắt buộc theo rubric là **98/100**. C1 đến C10 lần lượt là 5, 10, 15, 10, 15, 8, 10, 10, 5 và 10 điểm. C6 còn giới hạn vì bộ trích xuất phụ thuộc vào cách diễn đạt. Bonus **0/10**. B1, B2 và B3 đều chưa thực hiện.
 
 ## AI, tài liệu tham khảo và khó khăn
 

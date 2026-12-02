@@ -53,12 +53,12 @@ class SessionState:
 
 
 class BaselineAgent:
-    """Offline comparison agent with one in-memory history per thread."""
+    """Offline comparison agent with one in-memory history per user and thread."""
 
     def __init__(self, config: LabConfig | None = None, force_offline: bool = False) -> None:
         self.config = config or load_config()
         self.force_offline = force_offline
-        self.sessions: dict[str, SessionState] = {}
+        self.sessions: dict[str, dict[str, SessionState]] = {}
 
         # (Tuỳ chọn, bonus) bật live mode khi config cho phép, ví dụ:
         # if not force_offline and self.config.live_mode:
@@ -66,16 +66,19 @@ class BaselineAgent:
         self.langchain_agent = None
 
     def reply(self, user_id: str, thread_id: str, message: str) -> dict[str, Any]:
-        """Respond using the history identified by thread_id."""
-        return self._reply_offline(thread_id, message)
+        """Respond using the history for this user and thread."""
+        thread = self.sessions.setdefault(thread_id, {})
+        session = thread.get(user_id)
+        if session is None:
+            session = SessionState()
+            thread[user_id] = session
+        return self._reply_in_session(session, message)
 
     def token_usage(self, thread_id: str) -> int:
-        session = self.sessions.get(thread_id)
-        return session.token_usage if session is not None else 0
+        return sum(session.token_usage for session in self.sessions.get(thread_id, {}).values())
 
     def prompt_token_usage(self, thread_id: str) -> int:
-        session = self.sessions.get(thread_id)
-        return session.prompt_tokens_processed if session is not None else 0
+        return sum(session.prompt_tokens_processed for session in self.sessions.get(thread_id, {}).values())
 
     def compaction_count(self, thread_id: str) -> int:
         # Baseline has no compact memory.
@@ -86,11 +89,9 @@ class BaselineAgent:
         return 0
 
     def _reply_offline(self, thread_id: str, message: str) -> dict[str, Any]:
-        session = self.sessions.get(thread_id)
-        if session is None:
-            session = SessionState()
-            self.sessions[thread_id] = session
+        return self.reply("", thread_id, message)
 
+    def _reply_in_session(self, session: SessionState, message: str) -> dict[str, Any]:
         # Prior conversation tokens count the complete history once.
         prompt_tokens = session.token_usage + estimate_tokens(message)
         response = self._offline_response(session, message)

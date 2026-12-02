@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import TypedDict
 
 from vi_text import normalize_text, split_sentences
 
@@ -36,14 +37,16 @@ def read_profile_facts(markdown: str) -> dict[str, str]:
             facts[key] = value
     return facts
 
+
 _SUBJECT = r"(?:mình|tôi|tớ|em)"
 _CURRENT = r"(?:(?:hiện(?: tại)?|bây giờ|giờ|đang|vẫn|mới) )*"
 _CLAUSE = r"(?:^|(?<=[,:;])|\bvà )\s*"
-_PATTERNS = {
+_PATTERN_SOURCES = {
     "name": rf"\b(?:{_SUBJECT} tên(?: là)?|tên (?:của )?{_SUBJECT} là) ",
     "location": (
         rf"\b{_SUBJECT} {_CURRENT}(?:(?:chuyển (?:sang|đến|tới) )?(?:sinh sống|sống|định cư) (?:ở|tại)"
         rf"|chuyển đến|chuyển tới|ở) "
+        rf"|\b{_SUBJECT} (?:(?:đã|vừa|mới) )?chuyển từ [^,;.!?]+? (?:sang|đến|tới) "
         rf"|{_CLAUSE}(?:(?:hiện(?: tại)?|giờ|bây giờ) )+(?:(?:sống )?ở|chuyển (?:đến|tới)) "
         r"|\b(?:nữa mà|mà giờ) chuyển (?:sang sống ở|đến|tới) "
         r"|\bnơi ở (?:hiện tại )?(?:đã cập nhật|đã đổi|đã chuyển) từ [^,;]+? sang "
@@ -52,6 +55,7 @@ _PATTERNS = {
         rf"\b{_SUBJECT} {_CURRENT}(?:làm(?: công việc| nghề)?|chuyển sang(?: làm)?) "
         r"|\b(?:nghề(?: nghiệp)?|công việc)(?: hiện tại| của mình| của tôi)? (?:thì )?(?:vẫn )?là "
         rf"|{_CLAUSE}(?:(?:giờ|bây giờ|hiện tại|vẫn|đang) )+(?:chuyển sang(?: làm)?|làm(?: nghề)?) "
+        r"|\b(?:nữa mà|mà giờ) chuyển sang làm "
     ),
     "response_style": (
         r"\b(?:muốn|thích) (?:bạn )?(?:trả lời|câu trả lời|style trả lời) "
@@ -62,11 +66,12 @@ _PATTERNS = {
     "favorite_food": rf"\b(?:món ăn yêu thích(?: của {_SUBJECT})? là|{_SUBJECT} thích ăn) ",
     "pet": rf"\b(?:{_SUBJECT} {_CURRENT}nuôi|thú cưng(?: của {_SUBJECT})? là) ",
 }
-_PATTERNS = {key: re.compile(pattern, re.IGNORECASE) for key, pattern in _PATTERNS.items()}
+_PATTERNS = {key: re.compile(pattern, re.IGNORECASE) for key, pattern in _PATTERN_SOURCES.items()}
 
 _QUESTION = re.compile(
     r"\?|\b(?:phải không|đúng không|được không|là gì|tên gì|"
-    r"ở đâu|nghề gì|nhắc lại|hỏi lại|nhớ lại)\b",
+    r"ở đâu|nghề gì|nhắc lại|hỏi lại|nhớ lại)\b"
+    r"|\s(?:à|hả|ư|nhỉ|chứ)[.!…]*$",
     re.IGNORECASE,
 )
 _UNCERTAIN_PREFIX = re.compile(
@@ -85,8 +90,15 @@ _NOISE_VALUE = re.compile(
     r"|\b(?:đi họp|đi công tác|công tác ở|du lịch|chuyến đi|chỉ là (?:câu )?đùa)\b",
     re.IGNORECASE,
 )
-_JOKE_SUFFIX = re.compile(r"^,?\s*(?:đó )?chỉ là (?:một )?(?:câu )?đùa\b", re.IGNORECASE)
-_VISIT = re.compile(r"\b(?:để (?:đi )?họp|để gặp (?:khách|đối tác)|đi công tác)\b", re.IGNORECASE)
+_JOKE_SUFFIX = re.compile(
+    rf"^,?\s*(?:(?:đó )?chỉ là (?:một )?(?:câu )?đùa|(?:{_SUBJECT} )?chỉ đùa)\b",
+    re.IGNORECASE,
+)
+_VISIT = re.compile(
+    r"\b(?:đi công tác|để (?:đi )?(?:họp|gặp (?:khách|đối tác)|"
+    r"(?:dự|tham dự|tham gia) (?:hội thảo|hội nghị|sự kiện)))\b",
+    re.IGNORECASE,
+)
 _RESIDENCE = re.compile(r"^(?:(?:sinh )?sống|định cư|chuyển (?:đến|tới))\b", re.IGNORECASE)
 _RELATIVE_FEEDBACK = re.compile(r"^còn .+ hơn$", re.IGNORECASE)
 _BRIEF_BULLETS = re.compile(r"\bbullet ngắn\b(?! gọn)", re.IGNORECASE)
@@ -158,7 +170,7 @@ class UserProfileStore:
         lines: list[str] = []
         for line in markdown.splitlines(keepends=True):
             key, _ = _parse_fact_line(line)
-            if key not in updates:
+            if key is None or key not in updates:
                 lines.append(line)
             elif key in pending:
                 ending = line[len(line.rstrip("\r\n")):]
@@ -246,13 +258,19 @@ def summarize_messages(messages: list[dict[str, str]], max_items: int = 6) -> st
     return _merge_summary("", messages, max_items)
 
 
+class ThreadContext(TypedDict):
+    messages: list[dict[str, str]]
+    summary: str
+    compactions: int
+
+
 @dataclass
 class CompactMemoryManager:
     """Keep recent messages intact and compact older history separately per thread."""
 
     threshold_tokens: int
     keep_messages: int
-    state: dict[str, dict[str, object]] = field(default_factory=dict)
+    state: dict[str, ThreadContext] = field(default_factory=dict)
 
     def append(self, thread_id: str, role: str, content: str) -> None:
         self._append(thread_id, role, content, max(0, self.keep_messages))
@@ -280,7 +298,7 @@ class CompactMemoryManager:
         thread["messages"] = messages[older_count:]
         thread["compactions"] += 1
 
-    def context(self, thread_id: str) -> dict[str, object]:
+    def context(self, thread_id: str) -> ThreadContext:
         return self.state.get(thread_id, {"messages": [], "summary": "", "compactions": 0})
 
     def compaction_count(self, thread_id: str) -> int:

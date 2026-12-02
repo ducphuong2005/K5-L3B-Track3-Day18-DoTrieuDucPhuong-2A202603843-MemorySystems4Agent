@@ -6,7 +6,7 @@ from pathlib import Path
 from agent_advanced import AdvancedAgent
 from agent_baseline import BaselineAgent
 from config import LabConfig, load_config
-from memory_store import CompactMemoryManager, UserProfileStore
+from memory_store import CompactMemoryManager, UserProfileStore, estimate_tokens, read_profile_facts
 
 
 def make_config(tmp_path: Path) -> LabConfig:
@@ -66,22 +66,39 @@ def test_cross_session_recall(tmp_path: Path) -> None:
     config = make_config(tmp_path)
     baseline = BaselineAgent(config, force_offline=True)
     advanced = AdvancedAgent(config, force_offline=True)
-    introduction = "Mình tên là Gia Hân. Mình sống ở Quy Nhơn."
-    question = "Tên mình là gì và hiện tại mình ở đâu?"
+    introduction = "Mình tên là Gia Hân. Mình sống ở Quy Nhơn. Tôi làm giáo viên."
+    question = "Tên mình là gì, hiện tại mình ở đâu và làm nghề gì?"
 
     for agent in (baseline, advanced):
         agent.reply("learner", "intro", introduction)
+        other = agent.reply("visitor", "intro", question)
+        assert "Gia Hân" not in other["response"]
+        assert other["prompt_tokens"] == estimate_tokens(question)
     assert "Gia Hân" in baseline.reply("learner", "intro", question)["response"]
     assert "Gia Hân" not in baseline.reply("learner", "new", question)["response"]
 
-    advanced.reply("learner", "move", "Giờ mình chuyển sang sống ở Hà Giang.")
-    advanced.reply("learner", "move", "Mình đang ở Ninh Bình để họp với đối tác.")
-    advanced.reply("learner", "move", "Mình còn sống ở Quy Nhơn đúng không?")
+    advanced.reply("learner", "move", "Mình đã chuyển từ Quy Nhơn sang Hà Giang.")
+    advanced.reply("learner", "move", "Tôi không còn làm giáo viên nữa mà chuyển sang làm lập trình viên.")
+    corrected_profile = advanced.profile_store.read_text("learner")
+    assert read_profile_facts(corrected_profile) == {
+        "name": "Gia Hân",
+        "location": "Hà Giang",
+        "profession": "lập trình viên",
+    }
+    for noise in (
+        "Mình sống ở Huế à",
+        "Tuần này mình đang ở Ninh Bình để dự hội thảo.",
+        "Mình làm kế toán, mình chỉ đùa thôi.",
+    ):
+        advanced.reply("learner", "move", noise)
+        assert advanced.profile_store.read_text("learner") == corrected_profile
 
     restarted = AdvancedAgent(config, force_offline=True)
     answer = restarted.reply("learner", "new", question)["response"]
-    assert "Gia Hân" in answer and "Hà Giang" in answer
-    assert "Quy Nhơn" not in answer and "Ninh Bình" not in answer
+    for expected in ("Gia Hân", "Hà Giang", "lập trình viên"):
+        assert expected in answer
+    for stale in ("Quy Nhơn", "giáo viên", "Huế", "Ninh Bình", "kế toán"):
+        assert stale not in answer
     assert "Gia Hân" not in restarted.reply("visitor", "new", question)["response"]
     assert restarted.memory_file_size("visitor") == 0
 
