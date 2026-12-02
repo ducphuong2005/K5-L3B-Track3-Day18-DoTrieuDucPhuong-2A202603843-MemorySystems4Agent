@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -14,7 +15,7 @@ _RECALL_REQUEST = re.compile(
 )
 _RECALL_FIELDS = {
     "name": r"\b(?:tên|là ai)\b",
-    "location": r"\b(?:nơi ở|chỗ ở|ở đâu|sống ở|đang ở|còn ở|định cư)\b",
+    "location": r"\b(?:nơi ở|chỗ ở|ở đâu|sống ở|đang sống|đang ở|còn ở|định cư)\b",
     "profession": r"\b(?:nghề|công việc|làm gì)\b",
     "response_style": r"\b(?:trả lời|giải thích|cách trình bày)\b",
     "interests": r"\b(?:mối quan tâm|sở thích|quan tâm|thích gì)\b",
@@ -23,6 +24,25 @@ _RECALL_FIELDS = {
     "pet": r"\b(?:thú cưng|vật nuôi|nuôi)\b",
 }
 _GENERAL_RECALL = re.compile(r"\b(?:nhớ gì về|biết gì về|tóm tắt|đã nói những gì)\b")
+
+
+def answer_offline(message: str, recall_facts: Callable[[], dict[str, str]]) -> str:
+    """Answer a recall request using the facts made available by the agent."""
+    query = normalize_text(message).casefold()
+    if not _RECALL_REQUEST.search(query):
+        return "Mình đã nhận được tin nhắn."
+
+    requested = [key for key, pattern in _RECALL_FIELDS.items() if re.search(pattern, query)]
+    if not requested and not _GENERAL_RECALL.search(query):
+        return "Mình chưa có câu trả lời cho câu hỏi này."
+
+    facts = recall_facts()
+    answers = [
+        f"{PROFILE_FIELDS[key]}: {facts[key]}"
+        for key in (requested or PROFILE_FIELDS)
+        if key in facts
+    ]
+    return ". ".join(answers) + "." if answers else "Mình chưa có thông tin đó trong cuộc trò chuyện này."
 
 
 @dataclass
@@ -83,26 +103,15 @@ class BaselineAgent:
         return {"response": response, "prompt_tokens": prompt_tokens, "mode": "offline"}
 
     def _offline_response(self, session: SessionState, message: str) -> str:
-        query = normalize_text(message).casefold()
-        if not _RECALL_REQUEST.search(query):
-            return "Mình đã nhận được tin nhắn."
+        def recall_facts() -> dict[str, str]:
+            facts: dict[str, str] = {}
+            for entry in session.messages:
+                if entry["role"] == "user":
+                    facts.update(extract_profile_updates(entry["content"]))
+            facts.update(extract_profile_updates(message))
+            return facts
 
-        requested = [key for key, pattern in _RECALL_FIELDS.items() if re.search(pattern, query)]
-        if not requested and not _GENERAL_RECALL.search(query):
-            return "Mình chưa có câu trả lời cho câu hỏi này."
-
-        facts: dict[str, str] = {}
-        for entry in session.messages:
-            if entry["role"] == "user":
-                facts.update(extract_profile_updates(entry["content"]))
-        facts.update(extract_profile_updates(message))
-
-        answers = [
-            f"{PROFILE_FIELDS[key]}: {facts[key]}"
-            for key in (requested or PROFILE_FIELDS)
-            if key in facts
-        ]
-        return ". ".join(answers) + "." if answers else "Mình chưa có thông tin đó trong cuộc trò chuyện này."
+        return answer_offline(message, recall_facts)
 
     def _maybe_build_langchain_agent(self):
         """TUỲ CHỌN (bonus live mode) — bỏ qua được nếu chỉ làm offline.

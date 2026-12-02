@@ -19,6 +19,22 @@ PROFILE_FIELDS = {
     "favorite_food": "Món ăn yêu thích",
     "pet": "Thú cưng",
 }
+_FIELD_KEYS = {f"- {label}": key for key, label in PROFILE_FIELDS.items()}
+
+
+def _parse_fact_line(line: str) -> tuple[str | None, str]:
+    label, separator, value = line.partition(": ")
+    return _FIELD_KEYS.get(label) if separator else None, value.strip()
+
+
+def read_profile_facts(markdown: str) -> dict[str, str]:
+    """Read structured facts shared by User.md and compact summaries."""
+    facts: dict[str, str] = {}
+    for line in markdown.splitlines():
+        key, value = _parse_fact_line(line)
+        if key is not None and value:
+            facts[key] = value
+    return facts
 
 _SUBJECT = r"(?:mình|tôi|tớ|em)"
 _CURRENT = r"(?:(?:hiện(?: tại)?|bây giờ|giờ|đang|vẫn|mới) )*"
@@ -72,6 +88,8 @@ _NOISE_VALUE = re.compile(
 _JOKE_SUFFIX = re.compile(r"^,?\s*(?:đó )?chỉ là (?:một )?(?:câu )?đùa\b", re.IGNORECASE)
 _VISIT = re.compile(r"\b(?:để (?:đi )?họp|để gặp (?:khách|đối tác)|đi công tác)\b", re.IGNORECASE)
 _RESIDENCE = re.compile(r"^(?:(?:sinh )?sống|định cư|chuyển (?:đến|tới))\b", re.IGNORECASE)
+_RELATIVE_FEEDBACK = re.compile(r"^còn .+ hơn$", re.IGNORECASE)
+_BRIEF_BULLETS = re.compile(r"\bbullet ngắn\b(?! gọn)", re.IGNORECASE)
 
 
 def estimate_tokens(text: str) -> int:
@@ -129,6 +147,32 @@ class UserProfileStore:
         except FileNotFoundError:
             return 0
 
+    def upsert_facts(self, user_id: str, updates: dict[str, str]) -> None:
+        """Replace updated fields while preserving unrelated Markdown."""
+        if not updates:
+            return
+
+        original = self.read_text(user_id)
+        markdown = original or "# User.md\n\n"
+        pending = updates.copy()
+        lines: list[str] = []
+        for line in markdown.splitlines(keepends=True):
+            key, _ = _parse_fact_line(line)
+            if key not in updates:
+                lines.append(line)
+            elif key in pending:
+                ending = line[len(line.rstrip("\r\n")):]
+                lines.append(f"- {PROFILE_FIELDS[key]}: {pending.pop(key)}{ending}")
+
+        updated = "".join(lines)
+        if pending:
+            if not updated.endswith("\n"):
+                updated += "\n"
+            for key, value in pending.items():
+                updated += f"- {PROFILE_FIELDS[key]}: {value}\n"
+        if updated != original:
+            self.write_text(user_id, updated)
+
 
 def extract_profile_updates(message: str) -> dict[str, str]:
     """Collect explicit Vietnamese profile facts in order of mention."""
@@ -153,6 +197,10 @@ def extract_profile_updates(message: str) -> dict[str, str]:
                 if field_name in {"location", "profession"}:
                     value = _CONTEXT_END.split(value, maxsplit=1)[0]
                 value = value.strip(" .,!?:;\"“”")
+                if field_name == "response_style":
+                    if _RELATIVE_FEEDBACK.match(value):
+                        continue
+                    value = _BRIEF_BULLETS.sub(lambda match: match.group() + " gọn", value)
                 if value and len(value) <= 140 and not _NOISE_VALUE.search(value):
                     updates[field_name] = value
     return updates
@@ -164,12 +212,10 @@ _EXCERPT_PREFIX = "- Bối cảnh: "
 def _merge_summary(
     previous: str, messages: list[dict[str, str]], max_items: int
 ) -> str:
-    prefixes = {f"- {label}: ": key for key, label in PROFILE_FIELDS.items()}
     facts: dict[str, str] = {}
     excerpts: dict[str, None] = {}
     for line in previous.splitlines():
-        label, separator, value = line.partition(": ")
-        key = prefixes.get(label + separator)
+        key, value = _parse_fact_line(line)
         if key is None:
             excerpts[line.removeprefix(_EXCERPT_PREFIX)] = None
         else:
@@ -209,12 +255,19 @@ class CompactMemoryManager:
     state: dict[str, dict[str, object]] = field(default_factory=dict)
 
     def append(self, thread_id: str, role: str, content: str) -> None:
+        self._append(thread_id, role, content, max(0, self.keep_messages))
+
+    def append_current_user(self, thread_id: str, content: str) -> None:
+        """Keep the active user message intact until the turn has been measured."""
+        self._append(thread_id, "user", content, max(1, self.keep_messages))
+
+    def _append(self, thread_id: str, role: str, content: str, keep: int) -> None:
         thread = self.context(thread_id)
         self.state[thread_id] = thread
         messages = thread["messages"]
         messages.append({"role": role, "content": content})
 
-        older_count = len(messages) - max(0, self.keep_messages)
+        older_count = len(messages) - keep
         if older_count <= 0:
             return
         tokens = estimate_tokens(thread["summary"]) + sum(

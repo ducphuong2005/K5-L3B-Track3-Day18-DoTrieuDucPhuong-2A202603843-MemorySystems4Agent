@@ -1,0 +1,13 @@
+## Standard benchmark
+
+| Agent    |   Agent tokens only |   Prompt tokens processed |   Cross-session recall |   Response quality |   Memory growth (bytes) |   Compactions |
+|----------|---------------------|---------------------------|------------------------|--------------------|-------------------------|---------------|
+| Baseline |                2653 |                     11880 |                 0.0000 |             0.0000 |                       0 |             0 |
+| Advanced |                2754 |                     20016 |                 1.0000 |             5.0000 |                     420 |             0 |
+
+## Long-Context Stress benchmark
+
+| Agent    |   Agent tokens only |   Prompt tokens processed |   Cross-session recall |   Response quality |   Memory growth (bytes) |   Compactions |
+|----------|---------------------|---------------------------|------------------------|--------------------|-------------------------|---------------|
+| Baseline |                2686 |                     22276 |                 0.0000 |             0.0000 |                       0 |             0 |
+| Advanced |                2747 |                      8807 |                 1.0000 |             5.0000 |                     358 |            11 |
