@@ -2,12 +2,11 @@
 
 ## Thông tin và cách tái hiện
 
-- Họ và tên: [điền họ tên]
-- MSSV: [điền MSSV]
-- Link repo và commit code đã chạy: [điền link/commit]
+- Họ và tên: Đỗ Triệu Đức Phương
+- MSSV: 2A202603843
+- Link repo và commit code đã chạy: [https://github.com/ducphuong2005/K5-L3B-Track3-Day18-DoTrieuDucPhuong-2A202603843-MemorySystems4Agent.git]
 - Python, hệ điều hành, lệnh cài đặt và chạy: [điền môi trường thực tế]
 
-Đổi tên file thành `MSSV_HoTen.md`. Các ô dưới đây là chỗ học viên điền; chưa có số liệu chạy bài trong template.
 
 ## Thiết kế CP1–CP3
 
